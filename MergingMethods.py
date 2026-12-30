@@ -89,6 +89,7 @@ class DistributionFunction:
         z = np.where(p_arr == 1.0, np.inf, z)
 
         return float(z) if np.isscalar(p) else z
+    
     @staticmethod
     def beta_cdf_int(x, r: int, L: int):
         if not (1 <= r <= L):
@@ -103,7 +104,7 @@ class DistributionFunction:
         x_exp = np.expand_dims(x_safe, axis = 1)
         log_terms = log_comb + j_vals * np.log(x_exp) + (L - j_vals) * np.log1p(-x_exp)
         
-        res = np.sum(terms, axis=-1)
+        res = np.sum(np.exp(log_terms), axis=-1)
         res = np.where(x_arr <= 0.0, 0.0, res)
         res = np.where(x_arr >= 1.0, 1.0, res)
 
@@ -111,7 +112,7 @@ class DistributionFunction:
 
     @staticmethod
     def Irwin_Hall_cdf(s, L: int):
-              if not isinstance(L, (int, np.integer)) or L < 1:
+        if not isinstance(L, (int, np.integer)) or L < 1:
             raise ValueError("L must be a positive integer (L >= 1).")
 
         s_arr = np.asarray(s, dtype=float)
@@ -145,7 +146,8 @@ class DistributionFunction:
     
     @staticmethod
     def t_student_cdf(s, df: float, steps: int = 200):
-        t_arr = np.abs(np.array(t, dtype = float))
+        t_arr = np.asarray(s, dtype=float)
+        abs_t = np.abs(t_arr)
         log_c = math.lgamma(0.5 * (df + 1.0)) - math.lgamma(0.5 * df) - 0.5 * math.log(df * math.pi)
         c = math.exp(log_c)
         u = np.linspace(0.0, 1.0, steps + 1)
@@ -157,9 +159,9 @@ class DistributionFunction:
         weight[1:-1:2] = 4
         weight[2:-2:2] = 2
         
-        area_0_to_t = (abs_t / (3.0 * steps)) * np.sum(pdf_vals * weights, axis = -1)
+        area_0_to_t = (abs_t / (3.0 * steps)) * np.sum(pdf_vals * weight, axis = -1)
         res = np.where(t_arr >= 0.0, 0.5 + area_0_to_t, 0.5 - area_0_to_t)
-        return float(res) if np.isscalat(t) else res
+        return float(res) if np.isscalar(s) else res
     
 
 class IndependenceBasedRules:
@@ -194,9 +196,10 @@ class IndependenceBasedRules:
         return float(combined_p) if np.ndim(combined_p) == 0 else combined_p
     
     def Wilkinson_method(self, r: int = 1): #basically the cdf of Beta, also for r = 1 is identical to Tipped Sidak, and r = L is max p-val
-        if (r == 1): return self.TippedSidak_method()
         if not isinstance(r, (int, np.integer)) or not (1 <= r <= self.L):
             raise ValueError(f"r must be an integer between 1 and {self.L}.")
+        if r == 1:
+            return self.TippettSidak_method()
 
         p_sorted = np.sort(self.p_arr, axis=-1)
         p_r = p_sorted[..., r - 1]
@@ -210,10 +213,16 @@ class IndependenceBasedRules:
         return float(combined_p) if np.ndim(combined_p) == 0 else combined_p
     
     def Logit_method(self): #or 
-        stat = np.sum(np.log1p(-self.p_arr) - np.log(self.p_arr), axis-1)
+        stat = np.sum(np.log1p(-self.p_arr) - np.log(self.p_arr), axis=-1)
         df = 5 * self.L + 4
         t_stat = stat * math.sqrt((3.0 * df) / (self.L * (math.pi ** 2) * (5 * self.L + 2)))
-        combined_p = DistributionFunction().t_cdf(-t_stat, df = df) #estimation of the t student cdf
+        combined_p = DistributionFunction().t_student_cdf(-t_stat, df = df) #estimation of the t student cdf
         return float(combined_p) if np.ndim(combined_p) == 0 else combined_p
-    
-    
+
+class OrderStatisticsRules:
+    pass
+
+
+class GeneralizedMeans: #aka Vovk and Wang
+    def __init__(self, r, L):
+        pass
